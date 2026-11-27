@@ -1,0 +1,22 @@
+{
+  "_comment": "rva/offsets version-specific; generate from Il2CppDumper. zeros are placeholders.",
+  "module": "libil2cpp.so",
+  "guest_width": 1920,
+  "guest_height": 1080,
+  "fov_y_deg": 60.0,
+  "player_height": 1.8,
+  "chains": {
+    "local_player": { "rva": 0, "offsets": [0, 0, 0] },
+    "entity_list": { "rva": 0, "offsets": [0, 0, 0] }
+  },
+  "local": { "pos_off": 0, "angles_off": 0, "team_off": 0 },
+  "entity": {
+    "stride": 8,
+    "count_off": 24,
+    "list_off": 16,
+    "pos_off": 56,
+    "team_off": 68,
+    "health_off": 72
+  },
+  "aim": { "deg_per_count": 0.022, "smooth": 0.35, "fov_px": 400.0 }
+}

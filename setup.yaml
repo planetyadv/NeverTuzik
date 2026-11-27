@@ -1,0 +1,26 @@
+bluestacks:
+  instance: "Pie64 / Nougat64"
+  settings:
+    adb: "Settings > Advanced > Android Debug Bridge = on"
+    root: "Settings > Advanced > Root access = on"
+  connect: "adb connect 127.0.0.1:5555"
+  arch: "x86_64 guest, arm64 game via libhoudini translation"
+
+helper:
+  target: "x86_64-linux-android"
+  linker: ".cargo/config.toml -> NDK 27.2 x86_64-linux-android26-clang.cmd"
+  build: "cargo build --release -p s2helper --target x86_64-linux-android"
+  push: "adb push target/x86_64-linux-android/release/s2helper /data/local/tmp/"
+  run: "adb shell su -c 'nohup /data/local/tmp/s2helper 27099 com.axlebolt.standoff2 >/dev/null 2>&1 &'"
+  forward: "adb forward tcp:27099 tcp:27099"
+
+host:
+  build: "cargo build --release -p s2host"
+  run: "target/release/s2host.exe --helper 127.0.0.1:27099 --offsets offsets.json --esp --aim"
+
+dump:
+  pkg_path: "adb shell pm path com.axlebolt.standoff2"
+  pull: "adb pull /data/app/.../base.apk base.apk"
+  extract: "tar -xf base.apk lib/arm64-v8a/libil2cpp.so assets/bin/Data/Managed/Metadata/global-metadata.dat"
+  il2cpp: "Il2CppDumper.exe libil2cpp.so global-metadata.dat dump/"
+  fields: "grep -n 'class Player' dump/dump.cs"
