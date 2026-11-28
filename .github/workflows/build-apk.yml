@@ -38,11 +38,12 @@ jobs:
       - name: Build helper binaries
         working-directory: android
         run: |
-          CCX="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android21-clang"
-          CCA="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
           mkdir -p app/src/main/assets
-          "$CCX" -O2 -fPIE -pie -o app/src/main/assets/memhelper-x86_64 app/src/main/cpp/memhelper.c
-          "$CCA" -O2 -fPIE -pie -o app/src/main/assets/memhelper-arm64 app/src/main/cpp/memhelper.c
+          "$BIN/x86_64-linux-android21-clang" -O2 -fPIE -pie -o app/src/main/assets/memhelper-x86_64 app/src/main/cpp/memhelper.c
+          "$BIN/i686-linux-android21-clang" -O2 -fPIE -pie -o app/src/main/assets/memhelper-x86 app/src/main/cpp/memhelper.c
+          "$BIN/aarch64-linux-android21-clang" -O2 -fPIE -pie -o app/src/main/assets/memhelper-arm64 app/src/main/cpp/memhelper.c
+          "$BIN/armv7a-linux-androideabi21-clang" -O2 -fPIE -pie -o app/src/main/assets/memhelper-arm app/src/main/cpp/memhelper.c
           file app/src/main/assets/memhelper-*
 
       - name: Assemble debug APK

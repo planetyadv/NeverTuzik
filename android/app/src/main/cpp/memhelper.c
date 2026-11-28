@@ -1,13 +1,12 @@
 #define _GNU_SOURCE
-#include <arpa/inet.h>
+#define _FILE_OFFSET_BITS 64
 #include <dirent.h>
 #include <fcntl.h>
-#include <netinet/in.h>
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <unistd.h>
 
 #define MAX_RESULTS 300000
@@ -91,7 +90,7 @@ static uint64_t *scan_proc(int memfd, int pid, int type, uint64_t val, uint32_t 
     while (fgets(line, sizeof line, f) && n < MAX_RESULTS && budget > 0) {
         uint64_t a, b;
         char perms[8];
-        if (sscanf(line, "%lx-%lx %7s", &a, &b, perms) != 3) continue;
+        if (sscanf(line, "%" SCNx64 "-%" SCNx64 " %7s", &a, &b, perms) != 3) continue;
         if (perms[0] != 'r' || perms[1] != 'w') continue;
         uint64_t sz = b - a;
         if (sz > budget) sz = budget;
@@ -134,74 +133,69 @@ static uint64_t *filter_proc(int memfd, int type, uint64_t val, const uint64_t *
     return res;
 }
 
-static void serve(int c, int memfd, int pid) {
+static void serve(int in, int out, int memfd, int pid) {
     for (;;) {
         uint8_t op;
-        if (readn(c, &op, 1) < 0) return;
+        if (readn(in, &op, 1) < 0) return;
 
         if (op == 0x01) {
             uint64_t addr;
             uint32_t len;
-            if (readn(c, &addr, 8) < 0 || readn(c, &len, 4) < 0) return;
+            if (readn(in, &addr, 8) < 0 || readn(in, &len, 4) < 0) return;
             unsigned char *b = malloc(len ? len : 1);
             ssize_t r = pread(memfd, b, len, (off_t)addr);
             if (r < 0) r = 0;
             uint8_t h = 0x81;
             uint32_t rl = (uint32_t)r;
-            writen(c, &h, 1);
-            writen(c, &rl, 4);
-            writen(c, b, rl);
+            writen(out, &h, 1);
+            writen(out, &rl, 4);
+            writen(out, b, rl);
             free(b);
         } else if (op == 0x02) {
             uint64_t addr;
             uint32_t len;
-            if (readn(c, &addr, 8) < 0 || readn(c, &len, 4) < 0) return;
+            if (readn(in, &addr, 8) < 0 || readn(in, &len, 4) < 0) return;
             unsigned char *b = malloc(len ? len : 1);
-            if (readn(c, b, len) < 0) {
+            if (readn(in, b, len) < 0) {
                 free(b);
                 return;
             }
             ssize_t r = pwrite(memfd, b, len, (off_t)addr);
             uint8_t h[2] = {0x82, (r == (ssize_t)len) ? 1 : 0};
-            writen(c, h, 2);
+            writen(out, h, 2);
             free(b);
-        } else if (op == 0x03) {
-            uint8_t h = 0x83;
-            uint32_t zero = 0;
-            writen(c, &h, 1);
-            writen(c, &zero, 4);
         } else if (op == 0x04) {
             uint8_t h = 0x84;
-            writen(c, &h, 1);
-            writen(c, &pid, 4);
+            writen(out, &h, 1);
+            writen(out, &pid, 4);
         } else if (op == 0x10) {
             uint8_t type;
             uint64_t val;
-            if (readn(c, &type, 1) < 0 || readn(c, &val, 8) < 0) return;
+            if (readn(in, &type, 1) < 0 || readn(in, &val, 8) < 0) return;
             uint32_t n = 0;
             uint64_t *res = scan_proc(memfd, pid, type, val, &n);
             uint8_t h = 0x90;
-            writen(c, &h, 1);
-            writen(c, &n, 4);
-            if (n) writen(c, res, (size_t)n * 8);
+            writen(out, &h, 1);
+            writen(out, &n, 4);
+            if (n) writen(out, res, (size_t)n * 8);
             free(res);
         } else if (op == 0x11) {
             uint8_t type;
             uint64_t val;
             uint32_t cnt;
-            if (readn(c, &type, 1) < 0 || readn(c, &val, 8) < 0 || readn(c, &cnt, 4) < 0) return;
-            uint64_t *in = malloc((size_t)(cnt ? cnt : 1) * 8);
-            if (readn(c, in, (size_t)cnt * 8) < 0) {
-                free(in);
+            if (readn(in, &type, 1) < 0 || readn(in, &val, 8) < 0 || readn(in, &cnt, 4) < 0) return;
+            uint64_t *inp = malloc((size_t)(cnt ? cnt : 1) * 8);
+            if (readn(in, inp, (size_t)cnt * 8) < 0) {
+                free(inp);
                 return;
             }
             uint32_t n = 0;
-            uint64_t *res = filter_proc(memfd, type, val, in, cnt, &n);
-            free(in);
+            uint64_t *res = filter_proc(memfd, type, val, inp, cnt, &n);
+            free(inp);
             uint8_t h = 0x91;
-            writen(c, &h, 1);
-            writen(c, &n, 4);
-            if (n) writen(c, res, (size_t)n * 8);
+            writen(out, &h, 1);
+            writen(out, &n, 4);
+            if (n) writen(out, res, (size_t)n * 8);
             free(res);
         } else if (op == 0x05) {
             return;
@@ -212,15 +206,20 @@ static void serve(int c, int memfd, int pid) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) {
-        fprintf(stderr, "usage: %s <port> <package>\n", argv[0]);
+    if (argc < 2) {
+        fprintf(stderr, "usage: %s <package>\n", argv[0]);
         return 1;
     }
-    int port = atoi(argv[1]);
-    const char *pkg = argv[2];
+    const char *pkg = argv[1];
 
-    int pid = find_pid(pkg);
-    if (pid < 0) {
+    int pid = -1;
+    for (int i = 0; i < 10; i++) {
+        pid = find_pid(pkg);
+        if (pid > 0) break;
+        fprintf(stderr, "waiting for %s (%d/10)\n", pkg, i + 1);
+        sleep(1);
+    }
+    if (pid <= 0) {
         fprintf(stderr, "pid not found for %s\n", pkg);
         return 2;
     }
@@ -233,33 +232,6 @@ int main(int argc, char **argv) {
         return 3;
     }
 
-    int srv = socket(AF_INET, SOCK_STREAM, 0);
-    if (srv < 0) {
-        perror("socket");
-        return 4;
-    }
-    int one = 1;
-    setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
-
-    struct sockaddr_in sa;
-    memset(&sa, 0, sizeof sa);
-    sa.sin_family = AF_INET;
-    sa.sin_port = htons((uint16_t)port);
-    sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-
-    if (bind(srv, (struct sockaddr *)&sa, sizeof sa) < 0) {
-        perror("bind");
-        return 5;
-    }
-    if (listen(srv, 2) < 0) {
-        perror("listen");
-        return 6;
-    }
-
-    for (;;) {
-        int c = accept(srv, NULL, NULL);
-        if (c < 0) continue;
-        serve(c, memfd, pid);
-        close(c);
-    }
+    serve(STDIN_FILENO, STDOUT_FILENO, memfd, pid);
+    return 0;
 }

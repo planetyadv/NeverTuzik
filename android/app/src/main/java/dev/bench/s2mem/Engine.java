@@ -3,28 +3,33 @@ package dev.bench.s2mem;
 import android.content.Context;
 import android.os.Build;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 
 public final class Engine {
 
     private static final String PKG = "com.axlebolt.standoff2";
-    private static final int PORT = 27099;
 
+    private static Process proc;
     private static MemClient client;
     private static long[] results = new long[0];
     private static int selected = -1;
     private static String lastError = "";
+    private static final StringBuilder log = new StringBuilder();
 
     public static synchronized boolean start(Context ctx) {
-        if (client != null) {
+        if (client != null && proc != null && proc.isAlive()) {
             return true;
         }
+        stop();
         if (!RootShell.isRoot()) {
-            lastError = "no root";
+            lastError = "no root (su denied)";
+            append(lastError);
             return false;
         }
         try {
@@ -33,20 +38,85 @@ public final class Engine {
                 return false;
             }
             RootShell.run("chmod 755 " + dst);
-            RootShell.run("kill $(pidof s2mem) 2>/dev/null");
-            RootShell.run("nohup " + dst + " " + PORT + " " + PKG + " >/dev/null 2>&1 &");
-            Thread.sleep(800);
-            client = new MemClient("127.0.0.1", PORT);
+            proc = RootShell.exec(dst + " " + PKG);
+            drain(proc.getErrorStream());
+            client = new MemClient(proc.getInputStream(), proc.getOutputStream());
+            int pid = client.pid();
+            lastError = "";
+            append("connected pid " + pid);
             return true;
         } catch (Exception e) {
             lastError = e.toString();
+            append("start fail: " + e);
+            client = null;
+            if (proc != null) {
+                proc.destroy();
+                proc = null;
+            }
             return false;
+        }
+    }
+
+    public static synchronized void stop() {
+        try {
+            if (client != null) {
+                client.close();
+            }
+        } catch (Exception ignored) {
+        }
+        client = null;
+        if (proc != null) {
+            proc.destroy();
+            proc = null;
+        }
+    }
+
+    private static void drain(final InputStream err) {
+        Thread t = new Thread(() -> {
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(err))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    append("helper: " + line);
+                }
+            } catch (Exception ignored) {
+            }
+        });
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static void append(String s) {
+        synchronized (log) {
+            log.append(s).append('\n');
+            if (log.length() > 6000) {
+                log.delete(0, log.length() - 6000);
+            }
+        }
+    }
+
+    public static synchronized String tailLog() {
+        synchronized (log) {
+            return log.toString();
         }
     }
 
     private static String deploy(Context ctx) {
         String abi = Build.SUPPORTED_ABIS[0];
-        String asset = abi.contains("x86") ? "memhelper-x86_64" : "memhelper-arm64";
+        String asset;
+        switch (abi) {
+            case "x86_64":
+                asset = "memhelper-x86_64";
+                break;
+            case "x86":
+                asset = "memhelper-x86";
+                break;
+            case "arm64-v8a":
+                asset = "memhelper-arm64";
+                break;
+            default:
+                asset = "memhelper-arm";
+                break;
+        }
         try {
             File tmp = new File(ctx.getCacheDir(), "s2mem");
             try (InputStream in = ctx.getAssets().open(asset);
@@ -55,9 +125,11 @@ public final class Engine {
             }
             String dst = "/data/local/tmp/s2mem";
             RootShell.run("cp " + tmp.getAbsolutePath() + " " + dst);
+            append("deployed " + asset + " (" + abi + ")");
             return dst;
         } catch (Exception e) {
             lastError = e.toString();
+            append("deploy fail: " + e);
             return null;
         }
     }
@@ -102,7 +174,7 @@ public final class Engine {
     }
 
     public static synchronized boolean ok() {
-        return client != null;
+        return client != null && proc != null && proc.isAlive();
     }
 
     public static synchronized String err() {

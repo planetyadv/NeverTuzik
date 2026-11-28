@@ -33,6 +33,7 @@ public class OverlayService extends Service {
     private TextView status;
     private TextView countView;
     private TextView addrView;
+    private TextView logView;
     private EditText valueInput;
     private Button typeBtn;
 
@@ -64,7 +65,12 @@ public class OverlayService extends Service {
         }
         new Thread(() -> {
             boolean ok = Engine.start(this);
-            ui.post(() -> setStatus(ok ? "connected" : "fail: " + Engine.err()));
+            ui.post(() -> {
+                setStatus(ok ? "connected" : "fail: " + Engine.err());
+                if (!ok) {
+                    showLog(true);
+                }
+            });
         }).start();
         return START_STICKY;
     }
@@ -230,6 +236,39 @@ public class OverlayService extends Service {
         write.setOnClickListener(v -> runWrite());
         panel.addView(write, weight());
 
+        LinearLayout diagRow = new LinearLayout(this);
+        diagRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button retry = mkBtn("RETRY");
+        retry.setOnClickListener(v -> {
+            setStatus("retrying...");
+            new Thread(() -> {
+                Engine.stop();
+                boolean ok = Engine.start(this);
+                ui.post(() -> {
+                    setStatus(ok ? "connected" : "fail: " + Engine.err());
+                    if (!ok) {
+                        showLog(true);
+                    }
+                });
+            }).start();
+        });
+        diagRow.addView(retry, weight());
+
+        Button logBtn = mkBtn("LOG");
+        logBtn.setOnClickListener(v -> showLog(logView.getVisibility() != View.VISIBLE));
+        diagRow.addView(logBtn, weight());
+
+        panel.addView(diagRow);
+
+        logView = new TextView(this);
+        logView.setTextColor(0xFF99AABB);
+        logView.setTextSize(9);
+        logView.setMaxLines(14);
+        logView.setPadding(0, dp(4), 0, 0);
+        logView.setVisibility(View.GONE);
+        panel.addView(logView);
+
         status = new TextView(this);
         status.setText("booting...");
         status.setTextColor(0xFF8899AA);
@@ -342,8 +381,20 @@ public class OverlayService extends Service {
         status.setText(s);
     }
 
+    private void showLog(boolean visible) {
+        if (logView == null) {
+            return;
+        }
+        logView.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (visible) {
+            String t = Engine.tailLog();
+            logView.setText(t.isEmpty() ? "log empty" : t);
+        }
+    }
+
     @Override
     public void onDestroy() {
+        Engine.stop();
         if (panel != null) {
             try {
                 wm.removeView(panel);
