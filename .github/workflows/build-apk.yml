@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -52,6 +55,21 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_SDK_ROOT/build-tools/34.0.0/aapt" dump badging "$APK" | head -15
           unzip -l "$APK"
+
+      - name: Stage APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk android/s2mem.apk
+
+      - name: Publish direct APK release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: s2mem latest
+          body: "Direct APK, no zip. Install with adb install or tap the link."
+          files: android/s2mem.apk
+          make_latest: true
+          overwrite_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/upload-artifact@v4
         with:
