@@ -51,9 +51,16 @@ public class OverlayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        startFg();
-        if (panel == null) {
-            build();
+        try {
+            startFg();
+            if (panel == null) {
+                build();
+            }
+        } catch (Throwable e) {
+            android.widget.Toast.makeText(this, "overlay fail: " + e,
+                    android.widget.Toast.LENGTH_LONG).show();
+            stopSelf();
+            return START_NOT_STICKY;
         }
         new Thread(() -> {
             boolean ok = Engine.start(this);
@@ -70,8 +77,13 @@ public class OverlayService extends Service {
             ((NotificationManager) getSystemService(NOTIFICATION_SERVICE))
                     .createNotificationChannel(c);
         }
-        Notification n = new Notification.Builder(this, ch)
-                .setContentTitle("s2mem")
+        Notification.Builder nb;
+        if (Build.VERSION.SDK_INT >= 26) {
+            nb = new Notification.Builder(this, ch);
+        } else {
+            nb = new Notification.Builder(this);
+        }
+        Notification n = nb.setContentTitle("s2mem")
                 .setSmallIcon(android.R.drawable.ic_menu_view)
                 .build();
         if (Build.VERSION.SDK_INT >= 34) {

@@ -19,17 +19,19 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Crash.install(this);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(48, 96, 48, 48);
+        root.setPadding(40, 80, 40, 40);
         root.setBackgroundColor(Color.parseColor("#101418"));
 
         status = new TextView(this);
         status.setTextColor(Color.parseColor("#8EF0A0"));
-        status.setTextSize(14);
+        status.setTextSize(11);
+        status.setMaxLines(16);
         status.setText("grant overlay, then start");
-        root.addView(status);
+        root.addView(status, lp());
 
         Button grant = new Button(this);
         grant.setText("OVERLAY PERMISSION");
@@ -63,7 +65,20 @@ public class MainActivity extends Activity {
         });
         root.addView(stop, lp());
 
+        Button log = new Button(this);
+        log.setText("SHOW CRASH LOG");
+        log.setOnClickListener(v -> {
+            String c = Crash.tail(this, 3000);
+            status.setText(c.isEmpty() ? "no crash log" : c);
+        });
+        root.addView(log, lp());
+
         setContentView(root);
+
+        String c = Crash.tail(this, 1200);
+        if (!c.isEmpty()) {
+            status.setText("last crash:\n" + c);
+        }
 
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(new String[]{
