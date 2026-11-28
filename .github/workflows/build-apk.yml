@@ -46,6 +46,13 @@ jobs:
         working-directory: android
         run: gradle assembleDebug --no-daemon --stacktrace
 
+      - name: Inspect APK
+        working-directory: android
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_SDK_ROOT/build-tools/34.0.0/aapt" dump badging "$APK" | head -15
+          unzip -l "$APK"
+
       - uses: actions/upload-artifact@v4
         with:
           name: s2mem-apk
