@@ -28,8 +28,9 @@ public final class Engine {
         }
         stop();
         if (!RootShell.isRoot()) {
-            lastError = "no root (su denied)";
-            append(lastError);
+            lastError = "no root";
+            append("root check failed:");
+            append(RootShell.diagnose());
             return false;
         }
         try {
@@ -43,7 +44,7 @@ public final class Engine {
             client = new MemClient(proc.getInputStream(), proc.getOutputStream());
             int pid = client.pid();
             lastError = "";
-            append("connected pid " + pid);
+            append("connected pid " + pid + " via " + RootShell.su());
             return true;
         } catch (Exception e) {
             lastError = e.toString();

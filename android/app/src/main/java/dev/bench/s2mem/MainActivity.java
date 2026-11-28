@@ -10,6 +10,7 @@ import android.provider.Settings;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
@@ -23,13 +24,13 @@ public class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(40, 80, 40, 40);
+        root.setPadding(40, 72, 40, 32);
         root.setBackgroundColor(Color.parseColor("#101418"));
 
         status = new TextView(this);
         status.setTextColor(Color.parseColor("#8EF0A0"));
-        status.setTextSize(11);
-        status.setMaxLines(16);
+        status.setTextSize(10);
+        status.setTextIsSelectable(true);
         status.setText("grant overlay, then start");
         root.addView(status, lp());
 
@@ -39,6 +40,17 @@ public class MainActivity extends Activity {
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:" + getPackageName()))));
         root.addView(grant, lp());
+
+        Button rootCheck = new Button(this);
+        rootCheck.setText("ROOT CHECK");
+        rootCheck.setOnClickListener(v -> {
+            status.setText("checking su...");
+            new Thread(() -> {
+                String d = RootShell.diagnose();
+                runOnUiThread(() -> status.setText(d));
+            }).start();
+        });
+        root.addView(rootCheck, lp());
 
         Button start = new Button(this);
         start.setText("START");
@@ -73,9 +85,12 @@ public class MainActivity extends Activity {
         });
         root.addView(log, lp());
 
-        setContentView(root);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(root);
 
-        String c = Crash.tail(this, 1200);
+        setContentView(scroll);
+
+        String c = Crash.tail(this, 800);
         if (!c.isEmpty()) {
             status.setText("last crash:\n" + c);
         }
